@@ -1,7 +1,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-
 #include "triangles.h"
 #include "terrain.h"
 
@@ -13,10 +12,12 @@
 FastNoiseLite noise;
 uint64_t craterDifficulty_;
 int seed_;
+float bias_;
 
-void terrain_init(int seed, uint64_t craterDifficulty){
+void terrain_init(int seed, uint64_t craterDifficulty, float bias){
     craterDifficulty_ = craterDifficulty;
-    seed_ = seed; 
+    seed_ = seed;
+    bias_ = bias;
 
     noise.SetSeed(seed);
     noise.SetNoiseType(FastNoiseLite::NoiseType_Perlin);
@@ -33,8 +34,9 @@ static inline float terrain_height(float x, float z){
     float large = noise.GetNoise(x * 0.25f, z * 0.25f);
     float medium = noise.GetNoise(x, z);
     float detail = noise.GetNoise(x * 4.0f, z * 4.0f);
+    float fine = noise.GetNoise(x * 16.0f, z * 16.0f);
 
-    return large * 20.0f + medium * 5.0f + detail * 0.8f;
+    return large * 50.0f + medium * 10.0f + detail * 6.4f + fine * 2.4f;
 }
 
 //Hash function
@@ -52,6 +54,11 @@ static inline uint64_t hash2(int x, int z, uint64_t seed){
 
 static inline float normalise(uint64_t h){
     return static_cast<float>(h >> 40) * 5.9604645e-8f;
+}
+
+static inline float biasFunction(float x, float bias){
+    float k = std::pow(1.0f - bias, 3.0f);
+    return (x * k) / (x * k - x + 1.0f);
 }
 
 //Craters and stuff
@@ -85,19 +92,19 @@ void generate_chunk(uint32_t cx, uint32_t cz, int detail, float* heightmap){
     if(detail == 0){
         for(uint64_t x = 2048 * cx; x < 2048 * cx + 2048; x++){
             for(uint64_t z = 2048 * cz; z < 2048 * cz + 2048; z++){
-                heightmap[z*2048 + x] = terrain_height(static_cast<float>(x) * 0.5, static_cast<float>(z) * 0.5);
+                heightmap[(z - 2048 * cz)*2048 + (x - 2048 * cx)] = terrain_height(static_cast<float>(x) * 0.5, static_cast<float>(z) * 0.5);
             }
         }
     }else if(detail == 1){
         for(uint64_t x = 1024 * cx; x < 1024 * cx + 1024; x++){
             for(uint64_t z = 1024 * cz; z < 1024 * cz + 1024; z++){
-                heightmap[z*1024 + x] = terrain_height(static_cast<float>(x), static_cast<float>(z));
+                heightmap[(z - 1024 * cz)*1024 + (x - 1024 * cx)] = terrain_height(static_cast<float>(x), static_cast<float>(z));
             }
         }
     }else if(detail == 2){
         for(uint64_t x = 512 * cx; x < 512 * cx + 512; x++){
             for(uint64_t z = 512 * cz; z < 512 * cz + 512; z++){
-                heightmap[z*512 + x] = terrain_height(static_cast<float>(x << 1), static_cast<float>(z << 1));
+                heightmap[(z - 512 * cz)*512 + (x - 512 * cx)] = terrain_height(static_cast<float>(x << 1), static_cast<float>(z << 1));
             }
         }
     }
@@ -105,33 +112,38 @@ void generate_chunk(uint32_t cx, uint32_t cz, int detail, float* heightmap){
     int64_t border = 288;
     uint32_t resolution = 2048 >> detail;
 
-    /*for(int64_t x = 2048LL * cx - border; x < 2048LL * cx + 2048 + border; x++){
+    for(int64_t x = 2048LL * cx - border; x < 2048LL * cx + 2048 + border; x++){
         for(int64_t z = 2048LL * cz - border; z < 2048LL * cz + 2048 + border; z++){
-            float wx = static_cast<float>(x) * 0.5f;
-            float wz = static_cast<float>(z) * 0.5f;
-            if(hash2(wx, wz, seed_) < craterDifficulty_){
-                float radius = 6.0f + 90.0f * normalise(hash2(wx, wz, seed_ + 1));
-                float depth = radius * (0.10f + 0.15f * normalise(hash2(wx, wz, seed_ + 2)));
-                float rim_width = 0.10f + 0.40f * normalise(hash2(wx, wz, seed_ + 3));
-                float rim_steepness = 1.0f + 3.0f * normalise(hash2(wx, wz, seed_ + 4));
-                float floor_height = 0.1f + 0.4f * normalise(hash2(wx, wz, seed_ + 5));
-                float smoothness = 0.2f + 0.8f * normalise(hash2(wx, wz, seed_ + 6));
+            if(hash2(static_cast<int>(x), static_cast<int>(z), seed_) < craterDifficulty_){
+                float u = biasFunction(normalise(hash2(static_cast<int>(x), static_cast<int>(z), seed_ + 1)), bias_);
+                float radius = 6.0f + 90.0f * biasFunction(normalise(hash2(static_cast<int>(x), static_cast<int>(z), seed_ + 1)), bias_);
+                float depth = radius * (0.15f + 0.15f * normalise(hash2(static_cast<int>(x), static_cast<int>(z), seed_ + 2))) * (1.0f - 0.40f * u);
+                float rim_width = 0.15f + 0.25f * normalise(hash2(static_cast<int>(x), static_cast<int>(z), seed_ + 3));
+                float rim_steepness = 2.0f + 3.0f * normalise(hash2(static_cast<int>(x), static_cast<int>(z), seed_ + 4));
+                float floor_height = -0.8f + 0.2f * normalise(hash2(static_cast<int>(x), static_cast<int>(z), seed_ + 5)) + 0.2f * u;
+                float smoothness = 0.15f + 0.2f * normalise(hash2(static_cast<int>(x), static_cast<int>(z), seed_ + 6));
 
                 int64_t reach = static_cast<int64_t>(std::ceil(radius * (1.0f + rim_width) * 2.0f));
 
-                for(int64_t i = std::max<int64_t>(2048 * cx, x - reach); i <= std::min<int64_t>(2048 * cx + 2047, x + reach); i++){
-                    for(int64_t j = std::max<int64_t>(2048 * cz, z - reach); j <= std::min<int64_t>(2048 * cz + 2047, z + reach); j++){
-                        float dx = static_cast<float>(i - x) * 0.5f;
-                        float dz = static_cast<float>(j - z) * 0.5f;
+                int64_t stride = 1LL << detail;
+                int64_t min_i = std::max<int64_t>(0, (x - reach - 2048LL * cx + stride - 1) >> detail);
+                int64_t max_i = std::min<int64_t>(resolution - 1, (x + reach - 2048LL * cx) >> detail);
+                int64_t min_j = std::max<int64_t>(0, (z - reach - 2048LL * cz + stride - 1) >> detail);
+                int64_t max_j = std::min<int64_t>(resolution - 1, (z + reach - 2048LL * cz) >> detail);
+
+                for(int64_t i = min_i; i <= max_i; i++){
+                    for(int64_t j = min_j; j <= max_j; j++){
+                        float dx = static_cast<float>(2048LL * cx + i * stride - x) * 0.5f;
+                        float dz = static_cast<float>(2048LL * cz + j * stride - z) * 0.5f;
                         float r = std::sqrt(dx * dx + dz * dz) / radius;
 
                         if(r < 1.0f + rim_width){
-                            heightmap[(j - resolution * cz) * resolution + (i - resolution * cx)] += CraterShape(
+                            heightmap[j*resolution + i] += depth * CraterShape(
                                 r,
                                 rim_width,
                                 rim_steepness,
                                 floor_height,
-                                depth,
+                                1.0f,
                                 smoothness
                             );
                         }
@@ -139,7 +151,7 @@ void generate_chunk(uint32_t cx, uint32_t cz, int detail, float* heightmap){
                 }
             }
         }
-    }*/
+    }
 }
 
 void triangulate_chunk(float* heightmap, int detail, triangle_light_t* chunk){

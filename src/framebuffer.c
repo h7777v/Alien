@@ -35,12 +35,17 @@ void framebuffer_destroy(){
     framebuffer.height = 0;
 }
 
+TARGET_AVX2
+static inline void framebuffer_clear_avx2(uint32_t color){
+    __m256i value = _mm256_set1_epi32(color);
+    for(size_t i = 0; i < framebuffer.width * framebuffer.height; i += 8){
+        _mm256_store_si256((__m256i*)&framebuffer.buffer[i], value);
+    }
+}
+
 void framebuffer_clear(uint32_t color){
     if(cpu_features.avx2){
-        __m256i value = _mm256_set1_epi32(color);
-        for(size_t i = 0; i < framebuffer.width * framebuffer.height; i += 8){
-            _mm256_store_si256(&framebuffer.buffer[i], value);
-        }
+        framebuffer_clear_avx2(color);
     }else{
         //non simd approach
         int cache;

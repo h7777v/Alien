@@ -43,6 +43,37 @@ static inline bounding_box_t bounding_box_clamp(bounding_box_t box){
     return box;
 }
 
+static inline void rasterize_pixel(triangle2_t triangle, uint32_t color, float area, float inv_area, int x, int y){
+    vertex2_t p = {
+        (float)x + 0.5f,
+        (float)y + 0.5f
+    };
+
+    float w0 = edge_function(triangle.a, triangle.b, p);
+    float w1 = edge_function(triangle.b, triangle.c, p);
+    float w2 = edge_function(triangle.c, triangle.a, p);
+
+    if(area > 0.0f){
+        if(w0 < 0 || w1 < 0 || w2 < 0)return;
+    }else{
+        if(w0 > 0 || w1 > 0 || w2 > 0)return;
+    }
+
+    float alpha = w1 * inv_area;
+    float beta  = w2 * inv_area;
+    float gamma = w0 * inv_area;
+
+    float z =
+        alpha * triangle.a.z +
+        beta  * triangle.b.z +
+        gamma * triangle.c.z;
+
+    if(z >= Zbuffer_get_pixel(x, y))return;
+
+    Zbuffer_set_pixel(x, y, z);
+    framebuffer_set_pixel(x, y, color);
+}
+
 void rasterize_triangle_barycentric(triangle2_t triangle, uint32_t color){
     float area = winding_function(triangle);
     if(area == 0)return;
@@ -56,17 +87,39 @@ void rasterize_triangle_barycentric(triangle2_t triangle, uint32_t color){
 
     float inv_area = 1.0f / area;
 
+    int width = max_x - min_x + 1;
+    int height = max_y - min_y + 1;
+
+    if(width <= 2 && height <= 2){
+        rasterize_pixel(triangle, color, area, inv_area, min_x, min_y);
+
+        if(width == 2)
+            rasterize_pixel(triangle, color, area, inv_area, min_x + 1, min_y);
+
+        if(height == 2){
+            rasterize_pixel(triangle, color, area, inv_area, min_x, min_y + 1);
+
+            if(width == 2)
+                rasterize_pixel(triangle, color, area, inv_area, min_x + 1, min_y + 1);
+        }
+
+        return;
+    }
+
+    vertex2_t p = {
+        (float)min_x + 0.5f,
+        (float)min_y + 0.5f
+    };
+
+    float row_w0 = edge_function(triangle.a, triangle.b, p);
+    float row_w1 = edge_function(triangle.b, triangle.c, p);
+    float row_w2 = edge_function(triangle.c, triangle.a, p);
+
     for(int y = min_y; y <= max_y; y++) {
-        for (int x = min_x; x <= max_x; x++) {
-            vertex2_t p = {
-                (float)x + 0.5f,
-                (float)y + 0.5f
-            };
-
-            float w0 = edge_function(triangle.a, triangle.b, p);
-            float w1 = edge_function(triangle.b, triangle.c, p);
-            float w2 = edge_function(triangle.c, triangle.a, p);
-
+        float w0 = row_w0;
+        float w1 = row_w1;
+        float w2 = row_w2;
+        for (int x = min_x; x <= max_x; x++, w0 += triangle.a.y - triangle.b.y, w1 += triangle.b.y - triangle.c.y, w2 += triangle.c.y - triangle.a.y) {
             if (area > 0.0f) {
                 if (w0 >= 0 && w1 >= 0 && w2 >= 0) {
                     float alpha = w1 * inv_area;
@@ -101,6 +154,9 @@ void rasterize_triangle_barycentric(triangle2_t triangle, uint32_t color){
                 }
             }
         }
+        row_w0 += triangle.b.x - triangle.a.x;
+        row_w1 += triangle.c.x - triangle.b.x;
+        row_w2 += triangle.a.x - triangle.c.x;
     }
 }
 

@@ -33,8 +33,9 @@ LASER_SOUND_FILE = "sounds/laser_sound.mp3"
 SCREEN_WIDTH = 1000
 SCREEN_HEIGHT = 600
 
-craterDifficulty = 10_000_000_000_000_000
+craterDifficulty = 2600000000000000
 seed = 12345
+bias = 0.7
 
 # keys
 
@@ -150,7 +151,7 @@ def build_app() -> GameApp:
     app = GameApp(width=1000, height=600, title="UFO Shooter", bg_color=(255, 255, 255))
     screen = GameObject(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT)
 
-    loader.renderer.terrain_init(seed, craterDifficulty)
+    loader.renderer.terrain_init(seed, craterDifficulty, bias)
 
     if not loader.renderer.framebuffer_init(SCREEN_WIDTH, SCREEN_HEIGHT):
         raise RuntimeError("Failed to initialise framebuffer (OOM)")

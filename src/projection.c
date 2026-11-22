@@ -140,6 +140,7 @@ int project_triangle(triangle_t triangle, triangle2_t output[2]){
 
 //vector stuff
 
+TARGET_AVX2
 void transform_triangles_avx2(const triangle_t* input, triangle_t* output, size_t count){
     const __m256 cy = _mm256_set1_ps(camera.cy);
     const __m256 sy = _mm256_set1_ps(camera.sy);
@@ -240,6 +241,7 @@ void transform_triangles_avx2(const triangle_t* input, triangle_t* output, size_
     }
 }
 
+TARGET_AVX2
 void transform_triangles_avx2_strided(const void* input, size_t stride, triangle_t* output, size_t count){
     const __m256 cy = _mm256_set1_ps(camera.cy);
     const __m256 sy = _mm256_set1_ps(camera.sy);

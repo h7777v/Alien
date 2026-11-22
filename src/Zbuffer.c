@@ -35,12 +35,17 @@ void Zbuffer_destroy(){
     zbuffer.height = 0;
 }
 
+TARGET_AVX2
+static inline void Zbuffer_clear_avx2(){
+    __m256 value = _mm256_set1_ps(INFINITY);
+    for(size_t i = 0; i < zbuffer.width * zbuffer.height; i += 8){
+        _mm256_store_ps(&zbuffer.buffer[i], value);
+    }
+}
+
 void Zbuffer_clear(){
     if(cpu_features.avx2){
-        __m256 value = _mm256_set1_ps(INFINITY);
-        for(size_t i = 0; i < zbuffer.width * zbuffer.height; i += 8){
-            _mm256_store_ps(&zbuffer.buffer[i], value);
-        }
+        Zbuffer_clear_avx2();
     }else{
         //non simd approach
         int cache;

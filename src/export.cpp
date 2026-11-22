@@ -44,7 +44,7 @@ extern "C" void camera_update();
 extern "C" triangle_t transform_triangle(triangle_t triangle);
 extern "C" int project_triangle(triangle_t triangle, triangle2_t output[2]);
 
-extern "C" void rasterize_triangle_scanline(triangle2_t triangle, uint32_t color);
+extern "C" void rasterize_triangle_barycentric(triangle2_t triangle, uint32_t color);
 
 extern "C" uint32_t* framebuffer_get_pixels();
 
@@ -117,7 +117,7 @@ EXPORT uint32_t* draw_frame(){
             int projected_count = project_triangle(triangle, projected);
 
             for(int j = 0; j < projected_count; j++){
-                rasterize_triangle_scanline(
+                rasterize_triangle_barycentric(
                     projected[j],
                     apply_brightness(0xFF77736C, triangle_l.brightness)
                 );
@@ -134,7 +134,7 @@ EXPORT uint32_t* draw_frame(){
             int projected_count = project_triangle(triangle, projected);
 
             for(int j = 0; j < projected_count; j++){
-                rasterize_triangle_scanline(
+                rasterize_triangle_barycentric(
                     projected[j],
                     apply_brightness(0xFF77736C, triangle_l.brightness)
                 );
@@ -150,7 +150,7 @@ EXPORT uint32_t* draw_frame(){
         int count = project_triangle(triangle, projected);
 
         for(int i = 0; i < count; i++){
-            rasterize_triangle_scanline(projected[i], triangle_s.color);
+            rasterize_triangle_barycentric(projected[i], triangle_s.color);
         }
     }
 

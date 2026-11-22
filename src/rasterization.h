@@ -2,6 +2,8 @@
 
 #include <stdint.h>
 
+#include "export.h"
+
 typedef struct {
     float x;
     float y;
@@ -16,3 +18,5 @@ typedef struct {
 
 void rasterize_triangle_barycentric(triangle2_t triangle, uint32_t color);
 void rasterize_triangle_scanline(triangle2_t triangle, uint32_t color);
+EXPORT void thread_pool_init();
+EXPORT void thread_pool_destroy();
