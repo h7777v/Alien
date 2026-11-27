@@ -6,9 +6,13 @@
 
 #include "export.h"
 
-typedef struct {
+typedef struct { //The thing that store camera info
     position_t position;
     rotation_t rotation;
+
+    float vx;
+    float vy;
+    float vz;
 
     float cy;
     float sy;
@@ -28,7 +32,7 @@ triangle_t transform_triangle(triangle_t triangle);
 int project_triangle(triangle_t triangle, triangle2_t output[2]);
 
 EXPORT void update_camera(float x, float y, float z, float yaw, float pitch, float roll){
-    camera.position.x = x;
+    camera.position.x = x; // the code to move the camera 
     camera.position.y = y;
     camera.position.z = z;
     camera.rotation.yaw = yaw;
@@ -36,7 +40,7 @@ EXPORT void update_camera(float x, float y, float z, float yaw, float pitch, flo
     camera.rotation.roll = roll;
 }
 
-EXPORT void init_camera(float fl){
+EXPORT void init_camera(float fl){ // the code to turn on the camera
     camera.focal_length = fl;
     camera.near_plane = 0.1f;
 }

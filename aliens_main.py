@@ -126,8 +126,8 @@ def handle_keyup(app: GameApp, event) -> None:
 def update_screen(obj: GameObject, _) -> None:
     print(obj.app.clock.get_fps())
     global W, A, S, D
-    obj.cpx += 2 * W
-    obj.cpx -= 2 * S
+    obj.cpx += 10 * W
+    obj.cpx -= 10 * S
     obj.cry += 0.1 * D
     obj.cry -= 0.1 * A
     loader.renderer.update_camera(obj.cpx, obj.cpy, obj.cpz, obj.cry, obj.crp, obj.crr) # pyright: ignore[reportAttributeAccessIssue]

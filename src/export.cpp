@@ -50,6 +50,8 @@ extern "C" uint32_t* framebuffer_get_pixels();
 
 extern "C" void transform_triangles_avx2_strided(const void* input, size_t stride, triangle_t* output, size_t count);
 
+extern "C" void move_plane();
+
 static inline int is_backface(triangle_t triangle){
     float ax = triangle.b.x - triangle.a.x;
     float ay = triangle.b.y - triangle.a.y;
