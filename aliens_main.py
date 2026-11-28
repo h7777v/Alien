@@ -126,11 +126,7 @@ def handle_keyup(app: GameApp, event) -> None:
 def update_screen(obj: GameObject, _) -> None:
     print(obj.app.clock.get_fps())
     global W, A, S, D
-    obj.cpx += 10 * W
-    obj.cpx -= 10 * S
-    obj.cry += 0.1 * D
-    obj.cry -= 0.1 * A
-    loader.renderer.update_camera(obj.cpx, obj.cpy, obj.cpz, obj.cry, obj.crp, obj.crr) # pyright: ignore[reportAttributeAccessIssue]
+    loader.renderer.controls(W, A, S, D)
 
 def screen_draw_handler(obj: GameObject, surface) -> None:
     surface.blit(
@@ -165,12 +161,7 @@ def build_app() -> GameApp:
     loader.renderer.cpu_init()
     loader.renderer.init_camera(ctypes.c_float(500.0))
 
-    screen.cpx = 0 # pyright: ignore[reportAttributeAccessIssue]
-    screen.cpy = 50 # pyright: ignore[reportAttributeAccessIssue]
-    screen.cpz = 0 # pyright: ignore[reportAttributeAccessIssue]
-    screen.cry = 0 # pyright: ignore[reportAttributeAccessIssue]
-    screen.crp = -0.3 # pyright: ignore[reportAttributeAccessIssue]
-    screen.crr = 0 # pyright: ignore[reportAttributeAccessIssue]
+    loader.renderer.update_camera(0, 50, 0, 0, -0.3, 0)
 
     app.add_object("Screen", screen)
 

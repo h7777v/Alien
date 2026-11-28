@@ -242,7 +242,7 @@ void transform_triangles_avx2(const triangle_t* input, triangle_t* output, size_
 }
 
 TARGET_AVX2
-void transform_triangles_avx2_strided(const void* input, size_t stride, triangle_t* output, size_t count){
+void transform_triangles_avx2_strided(const void* input, size_t stride, triangle_t* output, size_t count, float offset_x, float offset_z){
     const __m256 cy = _mm256_set1_ps(camera.cy);
     const __m256 sy = _mm256_set1_ps(camera.sy);
     const __m256 cp = _mm256_set1_ps(camera.cp);
@@ -256,6 +256,9 @@ void transform_triangles_avx2_strided(const void* input, size_t stride, triangle
     const __m256 px = _mm256_set1_ps(camera.position.x);
     const __m256 py = _mm256_set1_ps(camera.position.y);
     const __m256 pz = _mm256_set1_ps(camera.position.z);
+
+    const __m256 ox = _mm256_set1_ps(offset_x);
+    const __m256 oz = _mm256_set1_ps(offset_z);
 
     size_t i = 0;
 
@@ -282,6 +285,9 @@ void transform_triangles_avx2_strided(const void* input, size_t stride, triangle
             __m256 vx = _mm256_loadu_ps(&x[j * 8]);
             __m256 vy = _mm256_loadu_ps(&y[j * 8]);
             __m256 vz = _mm256_loadu_ps(&z[j * 8]);
+
+            vx = _mm256_add_ps(vx, ox);
+            vz = _mm256_add_ps(vz, oz);
 
             vx = _mm256_sub_ps(vx, px);
             vy = _mm256_sub_ps(vy, py);
@@ -316,6 +322,16 @@ void transform_triangles_avx2_strided(const void* input, size_t stride, triangle
     for(; i < count; i++){
         const triangle_t* t = (const triangle_t*)((const uint8_t*)input + i * stride);
 
-        output[i] = transform_triangle(*t);
+        triangle_t triangle = *t;
+
+        triangle.a.x += offset_x;
+        triangle.b.x += offset_x;
+        triangle.c.x += offset_x;
+
+        triangle.a.z += offset_z;
+        triangle.b.z += offset_z;
+        triangle.c.z += offset_z;
+
+        output[i] = transform_triangle(triangle);
     }
 }

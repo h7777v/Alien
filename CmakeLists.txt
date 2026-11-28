@@ -59,6 +59,7 @@ add_library(renderer SHARED
     src/Zbuffer.c
     src/terrain.cpp
     src/cpu.c
+    src/plane.c
 )
 
 target_include_directories(renderer PRIVATE

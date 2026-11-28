@@ -31,6 +31,8 @@ void camera_update();
 triangle_t transform_triangle(triangle_t triangle);
 int project_triangle(triangle_t triangle, triangle2_t output[2]);
 
+#ifndef MARKER
+
 EXPORT void update_camera(float x, float y, float z, float yaw, float pitch, float roll){
     camera.position.x = x; // the code to move the camera 
     camera.position.y = y;
@@ -44,3 +46,5 @@ EXPORT void init_camera(float fl){ // the code to turn on the camera
     camera.focal_length = fl;
     camera.near_plane = 0.1f;
 }
+
+#endif
