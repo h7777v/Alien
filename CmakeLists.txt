@@ -60,6 +60,7 @@ add_library(renderer SHARED
     src/terrain.cpp
     src/cpu.c
     src/plane.c
+    src/delta.cpp
 )
 
 target_include_directories(renderer PRIVATE
