@@ -88,29 +88,52 @@ static inline float CraterShape(float x, float rimWidth, float rimSteepness, flo
     return -SmoothMin(-shape, -floorHeight, smoothness);
 }
 
-void generate_chunk(uint32_t cx, uint32_t cz, int detail, float* heightmap){
+void generate_chunk(int32_t cx, int32_t cz, int detail, float* heightmap){
     if(detail == 0){
-        for(uint64_t x = 2048 * cx; x < 2048 * cx + 2048; x++){
-            for(uint64_t z = 2048 * cz; z < 2048 * cz + 2048; z++){
-                heightmap[(z - 2048 * cz)*2048 + (x - 2048 * cx)] = terrain_height(static_cast<float>(x) * 0.5, static_cast<float>(z) * 0.5);
+        int64_t origin_x = 2048LL * cx;
+        int64_t origin_z = 2048LL * cz;
+
+        for(uint32_t z = 0; z < 2048; z++){
+            for(uint32_t x = 0; x < 2048; x++){
+                int64_t wx = origin_x + x;
+                int64_t wz = origin_z + z;
+
+                heightmap[(size_t)z * 2048 + x] =
+                    terrain_height(wx * 0.5f, wz * 0.5f);
             }
         }
     }else if(detail == 1){
-        for(uint64_t x = 1024 * cx; x < 1024 * cx + 1024; x++){
-            for(uint64_t z = 1024 * cz; z < 1024 * cz + 1024; z++){
-                heightmap[(z - 1024 * cz)*1024 + (x - 1024 * cx)] = terrain_height(static_cast<float>(x), static_cast<float>(z));
+        int64_t origin_x = 1024LL * cx;
+        int64_t origin_z = 1024LL * cz;
+
+        for(uint32_t z = 0; z < 1024; z++){
+            for(uint32_t x = 0; x < 1024; x++){
+                int64_t wx = origin_x + x;
+                int64_t wz = origin_z + z;
+
+                heightmap[(size_t)z * 1024 + x] =
+                    terrain_height((float)wx, (float)wz);
             }
         }
     }else if(detail == 2){
-        for(uint64_t x = 512 * cx; x < 512 * cx + 512; x++){
-            for(uint64_t z = 512 * cz; z < 512 * cz + 512; z++){
-                heightmap[(z - 512 * cz)*512 + (x - 512 * cx)] = terrain_height(static_cast<float>(x << 1), static_cast<float>(z << 1));
+        constexpr uint32_t resolution = 513;
+
+        int64_t origin_x = 1024LL * cx;
+        int64_t origin_z = 1024LL * cz;
+
+        for(uint32_t z = 0; z < resolution; z++){
+            for(uint32_t x = 0; x < resolution; x++){
+                int64_t wx = origin_x + (int64_t)x * 2;
+                int64_t wz = origin_z + (int64_t)z * 2;
+
+                heightmap[(size_t)z * resolution + x] =
+                    terrain_height((float)wx, (float)wz);
             }
         }
     }
 
     int64_t border = 288;
-    uint32_t resolution = 2048 >> detail;
+    uint32_t resolution = detail == 2 ? 513u : (2048u >> detail);
 
     for(int64_t x = 2048LL * cx - border; x < 2048LL * cx + 2048 + border; x++){
         for(int64_t z = 2048LL * cz - border; z < 2048LL * cz + 2048 + border; z++){
@@ -155,8 +178,8 @@ void generate_chunk(uint32_t cx, uint32_t cz, int detail, float* heightmap){
 }
 
 void triangulate_chunk(float* heightmap, int detail, triangle_light_t* chunk){
-    uint32_t resolution = 2048 >> detail;
-    float spacing = 0.5f * (1 << detail);
+    uint32_t resolution = detail == 2 ? 513u : (2048u >> detail);
+    float spacing = detail == 2 ? 2.0f : (0.5f * (1 << detail));
     uint64_t index = 0;
 
     for(uint32_t z = 0; z < resolution - 1; z++){
@@ -186,6 +209,33 @@ void triangulate_chunk(float* heightmap, int detail, triangle_light_t* chunk){
                 {vb, vc, vd},
                 brightness2
             };
+        }
+    }
+}
+
+void compute_lighting(float* heightmap, int detail, uint8_t* brightness){
+    uint32_t resolution = detail == 2 ? 513u : (2048u >> detail);
+    float spacing = detail == 2 ? 2.0f : (0.5f * (1 << detail));
+
+    uint64_t index = 0;
+
+    for(uint32_t z = 0; z < resolution - 1; z++){
+        for(uint32_t x = 0; x < resolution - 1; x++){
+            uint32_t a = z * resolution + x;
+            uint32_t b = a + 1;
+            uint32_t c = a + resolution;
+            uint32_t d = c + 1;
+
+            vertex_t va = {x * spacing, heightmap[a], z * spacing};
+            vertex_t vb = {(x + 1) * spacing, heightmap[b], z * spacing};
+            vertex_t vc = {x * spacing, heightmap[c], (z + 1) * spacing};
+            vertex_t vd = {(x + 1) * spacing, heightmap[d], (z + 1) * spacing};
+
+            vertex_t normal1 = calculate_normal(va, vc, vb);
+            vertex_t normal2 = calculate_normal(vb, vc, vd);
+
+            brightness[index++] = calculate_brightness(normal1, sun_direction);
+            brightness[index++] = calculate_brightness(normal2, sun_direction);
         }
     }
 }

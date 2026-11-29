@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <vector>
+#include <iostream>
 
 typedef struct {
     float x;
@@ -22,8 +23,9 @@ typedef struct {
 } triangle2_t;
 
 typedef struct {
-    triangle_light_t* triangles;
-    uint64_t triangle_count;
+    float* heightmap;
+    uint8_t* brightness;
+    uint8_t gen;
 
     int32_t chunk_x;
     int32_t chunk_z;
@@ -59,7 +61,8 @@ chunks_data terrain_chunks[3][3];
 float heightmap_buffer[262144];
 std::vector<triangle_s_t> scene;
 
-triangle_t* transformed = nullptr;
+vertex_t* transformed = nullptr;
+vertex2_t* projected_buffer = nullptr;
 
 extern "C" void framebuffer_clear(uint32_t color);
 extern "C" void Zbuffer_clear();
@@ -75,6 +78,10 @@ extern "C" uint32_t* framebuffer_get_pixels();
 extern "C" void transform_triangles_avx2_strided(const void* input, size_t stride, triangle_t* output, size_t count, float offset_x, float offset_z);
 
 extern "C" void move_plane();
+
+extern "C" void transform_heightmap_avx2(const float* heightmap, vertex_t* output, uint32_t resolution, float spacing, float offset_x, float offset_z);
+
+extern "C" vertex2_t project_vertex(vertex_t vertex);
 
 static inline int is_backface(triangle_t triangle){
     float ax = triangle.b.x - triangle.a.x;
@@ -123,70 +130,146 @@ EXPORT uint32_t* draw_frame(){
 
     for(int i = 0; i < 3; i++){
         for(int j = 0; j < 3; j++){
-            if(terrain_chunks[i][j].triangles == nullptr){
-                terrain_chunks[i][j].triangles = new triangle_light_t[524288];
+            if(terrain_chunks[i][j].heightmap == nullptr){
+                terrain_chunks[i][j].heightmap = new float[513 * 513];
+                terrain_chunks[i][j].brightness = new uint8_t[512 * 512 * 2];
             }
 
-            if(terrain_chunks[i][j].triangle_count == 0){
+            if(!terrain_chunks[i][j].gen){
                 generate_chunk(
                     terrain_chunks[i][j].chunk_x,
                     terrain_chunks[i][j].chunk_z,
                     2,
-                    heightmap_buffer
+                    terrain_chunks[i][j].heightmap
                 );
 
-                triangulate_chunk(
-                    heightmap_buffer,
-                    2,
-                    terrain_chunks[i][j].triangles
-                );
+                compute_lighting(terrain_chunks[i][j].heightmap, 2, terrain_chunks[i][j].brightness);
+
+                terrain_chunks[i][j].gen = 1;
             }
-
-            terrain_chunks[i][j].triangle_count = 522242;
         }
     }
 
     triangle2_t projected[2];
     triangle_t triangle;
 
-    uint64_t count = terrain_chunks[1][1].triangle_count;
+    uint64_t count = 522242;
 
     if(cpu_features.avx2){
+        uint32_t resolution = 513;
+        float spacing = 2.0f;
+        uint64_t vertex_count = (uint64_t)resolution * resolution;
         if(transformed == nullptr){
-            transformed = new triangle_t[terrain_chunks[1][1].triangle_count];
+            transformed = new vertex_t[vertex_count];
+        }
+        if(projected_buffer == nullptr){
+            projected_buffer = new vertex2_t[vertex_count];
         }
 
-        for(int x = 0; x < 3; x++){
-            for(int z = 0; z < 3; z++){
-                transform_triangles_avx2_strided(
-                    terrain_chunks[x][z].triangles,
-                    sizeof(triangle_light_t),
+        for(int chunk_z = 0; chunk_z < 3; chunk_z++){
+            for(int chunk_x = 0; chunk_x < 3; chunk_x++){
+                chunks_data& chunk = terrain_chunks[chunk_z][chunk_x];
+
+                transform_heightmap_avx2(
+                    chunk.heightmap,
                     transformed,
-                    terrain_chunks[x][z].triangle_count, 
-                    terrain_chunks[x][z].chunk_x * 1024.0f, 
-                    terrain_chunks[x][z].chunk_z * 1024.0f
+                    resolution,
+                    spacing,
+                    chunk.chunk_x * 1024.0f,
+                    chunk.chunk_z * 1024.0f
                 );
 
-                for(uint64_t i = 0; i < count; i++){
-                    triangle_light_t& triangle_l = terrain_chunks[x][z].triangles[i];
+                for(uint64_t i = 0; i < vertex_count; i++){
+                    if(transformed[i].z >= camera.near_plane){
+                        projected_buffer[i] = project_vertex(transformed[i]);
+                    }else{
+                        projected_buffer[i].x = INFINITY;
+                    }
+                }
 
-                    triangle = transformed[i];
+                triangle2_t projected[2];
 
-                    if(is_backface(triangle))continue;
+                for(uint32_t z = 0; z < resolution - 1; z++){
+                    for(uint32_t x = 0; x < resolution - 1; x++){
+                        uint32_t a = z * resolution + x;
+                        uint32_t b = a + 1;
+                        uint32_t c = a + resolution;
+                        uint32_t d = c + 1;
 
-                    int projected_count = project_triangle(triangle, projected);
+                        uint64_t brightness_index =
+                            2ULL * (z * (resolution - 1) + x);
 
-                    for(int j = 0; j < projected_count; j++){
-                        rasterize_triangle_scanline(
-                            projected[j],
-                            apply_brightness(0xFF77736C, triangle_l.brightness)
-                        );
+                        triangle = {
+                            transformed[a],
+                            transformed[c],
+                            transformed[b]
+                        };
+
+                        if(!is_backface(triangle)){
+                            uint32_t color = apply_brightness(
+                                0xFF77736C,
+                                chunk.brightness[brightness_index]
+                            );
+
+                            if(triangle.a.z >= camera.near_plane &&
+                            triangle.b.z >= camera.near_plane &&
+                            triangle.c.z >= camera.near_plane){
+
+                                triangle2_t p = {
+                                    projected_buffer[a],
+                                    projected_buffer[c],
+                                    projected_buffer[b]
+                                };
+
+                                rasterize_triangle_scanline(p, color);
+
+                            }else{
+                                int count = project_triangle(triangle, projected);
+
+                                for(int j = 0; j < count; j++){
+                                    rasterize_triangle_scanline(projected[j], color);
+                                }
+                            }
+                        }
+
+                        triangle = {
+                            transformed[b],
+                            transformed[c],
+                            transformed[d]
+                        };
+
+                        if(!is_backface(triangle)){
+                            uint32_t color = apply_brightness(
+                                0xFF77736C,
+                                chunk.brightness[brightness_index + 1]
+                            );
+
+                            if(triangle.a.z >= camera.near_plane &&
+                            triangle.b.z >= camera.near_plane &&
+                            triangle.c.z >= camera.near_plane){
+
+                                triangle2_t p = {
+                                    projected_buffer[b],
+                                    projected_buffer[c],
+                                    projected_buffer[d]
+                                };
+
+                                rasterize_triangle_scanline(p, color);
+
+                            }else{
+                                int count = project_triangle(triangle, projected);
+
+                                for(int j = 0; j < count; j++){
+                                    rasterize_triangle_scanline(projected[j], color);
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
     }else{
-        for(int x = 0; x < 3; x++){
+        /*for(int x = 0; x < 3; x++){
             for(int z = 0; z < 3; z++){
                 for(uint64_t i = 0; i < count; i++){
                     triangle_light_t& triangle_l = terrain_chunks[x][z].triangles[i];
@@ -218,7 +301,7 @@ EXPORT uint32_t* draw_frame(){
                     }
                 }
             }
-        }
+        }*/
     }
 
     for(auto triangle_s : scene){
@@ -246,8 +329,9 @@ void recenter_chunks(int32_t player_chunk_x, int32_t player_chunk_z){
             terrain_chunks[z][1] = terrain_chunks[z][2];
             terrain_chunks[z][2] = temp;
 
-            terrain_chunks[z][2].chunk_x = player_chunk_x + 1;
-            terrain_chunks[z][2].triangle_count = 0;
+            terrain_chunks[z][2].chunk_x = terrain_chunks[z][1].chunk_x + 1;
+
+            terrain_chunks[z][2].gen = 0;
         }
     }
     // Move negative X
@@ -259,8 +343,9 @@ void recenter_chunks(int32_t player_chunk_x, int32_t player_chunk_z){
             terrain_chunks[z][1] = terrain_chunks[z][0];
             terrain_chunks[z][0] = temp;
 
-            terrain_chunks[z][0].chunk_x = player_chunk_x - 1;
-            terrain_chunks[z][0].triangle_count = 0;
+            terrain_chunks[z][0].chunk_x =terrain_chunks[z][1].chunk_x - 1;
+
+            terrain_chunks[z][0].gen = 0;
         }
     }
     // Move positive Z
@@ -272,8 +357,9 @@ void recenter_chunks(int32_t player_chunk_x, int32_t player_chunk_z){
             terrain_chunks[1][x] = terrain_chunks[2][x];
             terrain_chunks[2][x] = temp;
 
-            terrain_chunks[2][x].chunk_z = player_chunk_z + 1;
-            terrain_chunks[2][x].triangle_count = 0;
+            terrain_chunks[2][x].chunk_z =terrain_chunks[1][x].chunk_z + 1;
+
+            terrain_chunks[2][x].gen = 0;
         }
     }
     // Move negative Z
@@ -285,15 +371,9 @@ void recenter_chunks(int32_t player_chunk_x, int32_t player_chunk_z){
             terrain_chunks[1][x] = terrain_chunks[0][x];
             terrain_chunks[0][x] = temp;
 
-            terrain_chunks[0][x].chunk_z = player_chunk_z - 1;
-            terrain_chunks[0][x].triangle_count = 0;
-        }
-    }
+            terrain_chunks[0][x].chunk_z = terrain_chunks[1][x].chunk_z - 1;
 
-    for(int z = 0; z < 3; z++){
-        for(int x = 0; x < 3; x++){
-            terrain_chunks[z][x].chunk_x = player_chunk_x + x - 1;
-            terrain_chunks[z][x].chunk_z = player_chunk_z + z - 1;
+            terrain_chunks[0][x].gen = 0;
         }
     }
 }

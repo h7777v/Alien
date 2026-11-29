@@ -335,3 +335,116 @@ void transform_triangles_avx2_strided(const void* input, size_t stride, triangle
         output[i] = transform_triangle(triangle);
     }
 }
+
+TARGET_AVX2
+void transform_heightmap_avx2(const float* heightmap, vertex_t* output, uint32_t resolution, float spacing, float offset_x, float offset_z){
+    const __m256 cy = _mm256_set1_ps(camera.cy);
+    const __m256 sy = _mm256_set1_ps(camera.sy);
+    const __m256 cp = _mm256_set1_ps(camera.cp);
+    const __m256 sp = _mm256_set1_ps(camera.sp);
+    const __m256 cr = _mm256_set1_ps(camera.cr);
+    const __m256 sr = _mm256_set1_ps(camera.sr);
+
+    const __m256 nsp = _mm256_set1_ps(-camera.sp);
+    const __m256 nsr = _mm256_set1_ps(-camera.sr);
+
+    const __m256 px = _mm256_set1_ps(camera.position.x);
+    const __m256 py = _mm256_set1_ps(camera.position.y);
+    const __m256 pz = _mm256_set1_ps(camera.position.z);
+
+    const __m256 spacing_v = _mm256_set1_ps(spacing);
+
+    const __m256 x_offsets = _mm256_setr_ps(
+        0.0f, 1.0f, 2.0f, 3.0f,
+        4.0f, 5.0f, 6.0f, 7.0f
+    );
+
+    size_t index = 0;
+
+    for(uint32_t z = 0; z < resolution; z++){
+        float world_z = z * spacing + offset_z;
+
+        __m256 vz_base = _mm256_set1_ps(world_z);
+        vz_base = _mm256_sub_ps(vz_base, pz);
+
+        uint32_t x = 0;
+
+        for(; x + 8 <= resolution; x += 8){
+            __m256 vx = _mm256_add_ps(
+                _mm256_set1_ps(x * spacing + offset_x),
+                _mm256_mul_ps(x_offsets, spacing_v)
+            );
+
+            __m256 vy = _mm256_loadu_ps(
+                &heightmap[index]
+            );
+
+            __m256 vz = vz_base;
+
+            vx = _mm256_sub_ps(vx, px);
+            vy = _mm256_sub_ps(vy, py);
+
+            __m256 t;
+
+            t = _mm256_sub_ps(
+                _mm256_mul_ps(cy, vx),
+                _mm256_mul_ps(sy, vz)
+            );
+
+            vz = _mm256_add_ps(
+                _mm256_mul_ps(sy, vx),
+                _mm256_mul_ps(cy, vz)
+            );
+
+            vx = t;
+
+            t = _mm256_add_ps(
+                _mm256_mul_ps(cp, vy),
+                _mm256_mul_ps(sp, vz)
+            );
+
+            vz = _mm256_add_ps(
+                _mm256_mul_ps(nsp, vy),
+                _mm256_mul_ps(cp, vz)
+            );
+
+            vy = t;
+
+            t = _mm256_add_ps(
+                _mm256_mul_ps(cr, vx),
+                _mm256_mul_ps(sr, vy)
+            );
+
+            vy = _mm256_add_ps(
+                _mm256_mul_ps(nsr, vx),
+                _mm256_mul_ps(cr, vy)
+            );
+
+            vx = t;
+
+            float ox[8], oy[8], oz[8];
+
+            _mm256_storeu_ps(ox, vx);
+            _mm256_storeu_ps(oy, vy);
+            _mm256_storeu_ps(oz, vz);
+
+            for(int j = 0; j < 8; j++){
+                output[index + j].x = ox[j];
+                output[index + j].y = oy[j];
+                output[index + j].z = oz[j];
+            }
+
+            index += 8;
+        }
+
+        for(; x < resolution; x++){
+            vertex_t vertex = {
+                x * spacing + offset_x,
+                heightmap[index],
+                world_z
+            };
+
+            output[index++] = transform_vertex(vertex);
+        }
+    }
+}
