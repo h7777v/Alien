@@ -90,7 +90,7 @@ renderer.init_camera.restype = None
 renderer.update_camera.argtypes = [ctypes.c_float, ctypes.c_float, ctypes.c_float, ctypes.c_float, ctypes.c_float, ctypes.c_float]
 renderer.update_camera.restype = None
 
-renderer.controls.argtypes = [ctypes.c_bool, ctypes.c_bool, ctypes.c_bool, ctypes.c_bool]
+renderer.controls.argtypes = [ctypes.c_bool, ctypes.c_bool, ctypes.c_bool, ctypes.c_bool, ctypes.c_bool]
 renderer.controls.restype = None
 
 renderer.terrain_init.argtypes = [ctypes.c_int, ctypes.c_uint64, ctypes.c_float]
@@ -98,3 +98,15 @@ renderer.terrain_init.restype = None
 
 renderer.cpu_init.argtypes = []
 renderer.cpu_init.restype = None
+
+renderer.get_stuff.argtypes = []
+renderer.get_stuff.restype = ctypes.c_uint32
+
+renderer.get_speed.argtypes = []
+renderer.get_speed.restype = ctypes.c_float
+
+renderer.get_health.argtypes = []
+renderer.get_health.restype = ctypes.c_float
+
+renderer.init_stars.argtypes = []
+renderer.init_stars.restype = None

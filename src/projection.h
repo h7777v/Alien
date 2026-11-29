@@ -21,6 +21,8 @@ typedef struct { //The thing that store camera info
     float cr;
     float sr;
 
+    float health;
+
     float near_plane;
     float focal_length;
 } camera_t;
@@ -45,6 +47,7 @@ EXPORT void update_camera(float x, float y, float z, float yaw, float pitch, flo
 EXPORT void init_camera(float fl){ // the code to turn on the camera
     camera.focal_length = fl;
     camera.near_plane = 0.1f;
+    camera.health = 100;
 }
 
 #endif

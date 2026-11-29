@@ -37,12 +37,15 @@ craterDifficulty = 2600000000000000
 seed = 12345
 bias = 0.7
 
+SOUNDS = ((1, "ground"), (2, "ufo_dead"), (4, "ufo_hit"), (8, "wave_past"))
+
 # keys
 
 W = False
 A = False
 S = False
 D = False
+SPACE = False
 
 # Adjust these to match the actual sprite sheet image sizes.
 PLAYER_FRAME_WIDTH = 72
@@ -102,31 +105,89 @@ def player_update_handler(player: SpriteObject, screen_size: ScreenSize) -> None
 # important stuff
 
 def handle_keydown(app: GameApp, event) -> None:
-    global W, A, S, D
+    global W, A, S, D, SPACE
     if event.key == pygame.K_w or event.key == pygame.K_UP:
         W = True
-    elif event.key == pygame.K_a or event.key == pygame.K_RIGHT:
+    elif event.key == pygame.K_a or event.key == pygame.K_LEFT:
         A = True
     elif event.key == pygame.K_s or event.key == pygame.K_DOWN:
         S = True
-    elif event.key == pygame.K_d or event.key == pygame.K_LEFT:
+    elif event.key == pygame.K_d or event.key == pygame.K_RIGHT:
         D = True
+    elif event.key == pygame.K_SPACE:
+        SPACE = True
 
 def handle_keyup(app: GameApp, event) -> None:
-    global W, A, S, D
+    global W, A, S, D, SPACE
     if event.key == pygame.K_w or event.key == pygame.K_UP:
         W = False
-    elif event.key == pygame.K_a or event.key == pygame.K_RIGHT:
+    elif event.key == pygame.K_a or event.key == pygame.K_LEFT:
         A = False
     elif event.key == pygame.K_s or event.key == pygame.K_DOWN:
         S = False
-    elif event.key == pygame.K_d or event.key == pygame.K_LEFT:
+    elif event.key == pygame.K_d or event.key == pygame.K_RIGHT:
         D = False
+    elif event.key == pygame.K_SPACE:
+        SPACE = False
 
 def update_screen(obj: GameObject, _) -> None:
     print(obj.app.clock.get_fps())
-    global W, A, S, D
-    loader.renderer.controls(W, A, S, D)
+    global W, A, S, D, SPACE
+    loader.renderer.controls(W, A, S, D, SPACE)
+    over = obj.app.get_object("GameOver")
+    stuff = loader.renderer.get_stuff()
+    if loader.renderer.get_stuff() % 2 == 1:
+        over.active = True
+    #for bit, name in SOUNDS:
+    #    if stuff & bit and not obj.prev & bit:  # pyright: ignore[reportAttributeAccessIssue]
+    #        obj.app.play_sound(name)  # pyright: ignore[reportOptionalMemberAccess]
+    #obj.prev = loader.renderer.get_stuff()  # pyright: ignore[reportAttributeAccessIssue]
+
+def crosshair_draw_handler(obj: GameObject, surface) -> None:
+    pygame.draw.line(
+        surface, (0, 255, 0),
+        (surface.get_width() // 2 - 10, surface.get_height() // 2),
+        (surface.get_width() // 2 + 10, surface.get_height() // 2),
+        2,
+    )
+    pygame.draw.line(
+        surface, (0, 255, 0),
+        (surface.get_width() // 2, surface.get_height() // 2 - 10),
+        (surface.get_width() // 2, surface.get_height() // 2 + 10),
+        2,
+    )
+
+class GameOver(GameObject):
+    def __init__(self) -> None:
+        super().__init__(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT)
+        self.active = False
+        self.dim = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SRCALPHA)
+        self.dim.fill((0, 0, 0, 160))
+        self.title = pygame.font.Font(None, 96).render("GAME OVER", True, (255, 60, 60))
+        self.title_pos = self.title.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2 - 30))
+        self.sub = pygame.font.Font(None, 48).render("YOU DIED", True, (255, 255, 255))
+        self.sub_pos = self.sub.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2 + 40))
+        self.set_draw_handler(game_over_draw_handler)
+
+def game_over_draw_handler(obj: GameOver, surface: pygame.Surface) -> None:
+    if obj.active:
+        surface.blit(obj.dim, (0, 0))
+        surface.blit(obj.title, obj.title_pos)
+        surface.blit(obj.sub, obj.sub_pos)
+
+class Stuff(GameObject):
+    def __init__(self) -> None:
+        super().__init__(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT)
+        self.font = pygame.font.Font(None, 36)
+        self.set_draw_handler(stuff_draw_handler)
+
+    def draw_text(self, surface: pygame.Surface, text: str, **anchor: tuple[int, int]) -> None:
+        img = self.font.render(text, True, (255, 255, 255))
+        surface.blit(img, img.get_rect(**anchor))
+
+def stuff_draw_handler(obj: Stuff, surface: pygame.Surface) -> None:
+    obj.draw_text(surface, f"HP {loader.renderer.get_health():.2f}", bottomleft=(20, SCREEN_HEIGHT - 20))
+    obj.draw_text(surface, f"SPEED {loader.renderer.get_speed():.1f}m/s", bottomright=(SCREEN_WIDTH - 20, SCREEN_HEIGHT - 20))
 
 def screen_draw_handler(obj: GameObject, surface) -> None:
     surface.blit(
@@ -146,6 +207,9 @@ def screen_draw_handler(obj: GameObject, surface) -> None:
 def build_app() -> GameApp:
     app = GameApp(width=1000, height=600, title="UFO Shooter", bg_color=(255, 255, 255))
     screen = GameObject(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT)
+    crosshair = GameObject(0, 0, 0, 0)
+
+    pygame.font.init()
 
     loader.renderer.terrain_init(seed, craterDifficulty, bias)
 
@@ -158,12 +222,26 @@ def build_app() -> GameApp:
     screen.set_draw_handler(screen_draw_handler)
     screen.set_update_handler(update_screen)
 
+    crosshair.set_draw_handler(crosshair_draw_handler)
+
     loader.renderer.cpu_init()
     loader.renderer.init_camera(ctypes.c_float(500.0))
+    loader.renderer.init_stars()
 
     loader.renderer.update_camera(0, 50, 0, 0, -0.3, 0)
 
+    #app.add_sound("ground", "", 1)
+    #app.add_sound("ufo_dead", "", 1)
+    #app.add_sound("ufo_hit", "", 1)
+    #app.add_sound("wave_past", "", 1)
+
+    screen.prev = 0  # pyright: ignore[reportAttributeAccessIssue]
+
     app.add_object("Screen", screen)
+    app.add_object("Crosshair", crosshair)
+
+    app.add_object("GameOver", GameOver())
+    app.add_object("Stuff", Stuff())
 
     app.set_keydown_handler(handle_keydown)
     app.set_keyup_handler(handle_keyup)

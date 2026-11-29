@@ -14,30 +14,43 @@ typedef struct{
     bool a;
     bool s;
     bool d;
+    bool fire;
 } keys_t;
 
 keys_t keys;
 
-float get_dt();
-
-EXPORT void controls(bool w, bool a, bool s, bool d){
+EXPORT void controls(bool w, bool a, bool s, bool d, bool shoot){
     keys.w = w;
     keys.a = a;
     keys.s = s;
     keys.d = d;
+    keys.fire = shoot;
 }
 
-void move_plane(){
-    float dt = get_dt();
+void move_plane(float dt){
+    static float death_dive_rate = 0.0f;
 
-    camera.rotation.roll += (float)keys.a * 0.523599f * dt;
-    camera.rotation.roll -= (float)keys.d * 0.523599f * dt;
+    if(camera.health > 0.0f){
+        camera.rotation.roll += (float)keys.a * 0.523599f * dt;
+        camera.rotation.roll -= (float)keys.d * 0.523599f * dt;
 
-    camera.rotation.pitch -= (float)keys.w * cosf(camera.rotation.roll) * 0.523599f * dt;
-    camera.rotation.yaw -= (float)keys.w * sinf(camera.rotation.roll) * 0.523599f * dt;
+        camera.rotation.pitch -= (float)keys.w * cosf(camera.rotation.roll) * 0.523599f * dt;
+        camera.rotation.yaw -= (float)keys.w * sinf(camera.rotation.roll) * 0.523599f * dt;
 
-    camera.rotation.pitch += (float)keys.s * cosf(camera.rotation.roll) * 0.174533f * dt;
-    camera.rotation.yaw += (float)keys.s * sinf(camera.rotation.roll) * 0.174533f * dt;
+        camera.rotation.pitch += (float)keys.s * cosf(camera.rotation.roll) * 0.174533f * dt;
+        camera.rotation.yaw += (float)keys.s * sinf(camera.rotation.roll) * 0.174533f * dt;
+
+    }else{
+        death_dive_rate = fminf(
+            death_dive_rate + 0.15f * dt,
+            0.35f
+        );
+
+        camera.rotation.pitch = fminf(
+            1.5707963f,
+            camera.rotation.pitch + death_dive_rate * dt
+        );
+    }
 
     float fx = sinf(camera.rotation.yaw) * cosf(camera.rotation.pitch);
     float fy = -sinf(camera.rotation.pitch);
