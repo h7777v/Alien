@@ -67,6 +67,9 @@ typedef struct {
 
     float scale;
 
+    bool death_started;
+    float death_dive_rate;
+
     uint32_t id;
     uint32_t health;
 } ufo_t;
@@ -279,9 +282,40 @@ void ufo_update(float dt){
     }
 
     for(auto& ufo : ufos){
-        //Destroyed UFO - fall to the ground
         if(ufo.health == 0){
-            ufo.vy -= 9.8 * dt;
+            //Dramatic oof
+            if(!ufo.death_started){
+                ufo.death_started = true;
+
+                float angle = ((float)rand() / RAND_MAX) * 6.2831853f;
+                float drift_speed = 15.0f + ((float)rand() / RAND_MAX) * 30.0f;
+
+                float drift_x = cosf(angle) * drift_speed;
+                float drift_z = sinf(angle) * drift_speed;
+
+                ufo.vx += drift_x;
+                ufo.vz += drift_z;
+
+                ufo.rotation_t.yaw = atan2f(drift_x, drift_z);
+
+                ufo.rotation_t.roll = (
+                    ((float)rand() / RAND_MAX) * 2.0f - 1.0f
+                ) * 0.5f;
+            }
+
+            //oof
+            ufo.death_dive_rate = fminf(
+                ufo.death_dive_rate + 0.15f * dt,
+                0.35f
+            );
+
+            ufo.rotation_t.pitch = fminf(
+                1.5707963f,
+                ufo.rotation_t.pitch + ufo.death_dive_rate * dt
+            );
+
+            //Double gravity bc normal is too slow
+            ufo.vy -= 19.6f * dt;
 
             ufo.position.x += ufo.vx * dt;
             ufo.position.y += ufo.vy * dt;
