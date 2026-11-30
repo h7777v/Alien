@@ -138,10 +138,10 @@ def update_screen(obj: GameObject, _) -> None:
     stuff = loader.renderer.get_stuff()
     if loader.renderer.get_stuff() % 2 == 1:
         over.active = True
-    #for bit, name in SOUNDS:
-    #    if stuff & bit and not obj.prev & bit:  # pyright: ignore[reportAttributeAccessIssue]
-    #        obj.app.play_sound(name)  # pyright: ignore[reportOptionalMemberAccess]
-    #obj.prev = loader.renderer.get_stuff()  # pyright: ignore[reportAttributeAccessIssue]
+    for bit, name in SOUNDS:
+        if stuff & bit and not obj.prev & bit:  # pyright: ignore[reportAttributeAccessIssue]
+            obj.app.play_sound(name)  # pyright: ignore[reportOptionalMemberAccess]
+    obj.prev = loader.renderer.get_stuff()  # pyright: ignore[reportAttributeAccessIssue]
 
 def crosshair_draw_handler(obj: GameObject, surface) -> None:
     pygame.draw.line(
@@ -230,10 +230,10 @@ def build_app() -> GameApp:
 
     loader.renderer.update_camera(0, 50, 0, 0, -0.3, 0)
 
-    #app.add_sound("ground", "", 1)
-    #app.add_sound("ufo_dead", "", 1)
-    #app.add_sound("ufo_hit", "", 1)
-    #app.add_sound("wave_past", "", 1)
+    app.add_sound("ground", "assets/sounds/Explosion effect.mp3", 1)
+    app.add_sound("ufo_dead", "assets/sounds/Explosion effect.mp3", 1)
+    app.add_sound("ufo_hit", "assets/sounds/mixkit-metallic-sword-strike-2160.wav", 1)
+    app.add_sound("wave_past", "assets/sounds/Next stage sound.mp3", 1)
 
     screen.prev = 0  # pyright: ignore[reportAttributeAccessIssue]
 
