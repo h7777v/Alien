@@ -798,7 +798,7 @@ EXPORT uint32_t* draw_frame(){
         if(ufo.id == 0){
             mesh = ufo_mesh;
         }else if(ufo.id == 1){
-            mesh = fighter_mesh;
+            mesh = drone_mesh;
         }else if(ufo.id == 2){
             mesh = fighter_mesh;
         }

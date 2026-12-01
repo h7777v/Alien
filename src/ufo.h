@@ -115,6 +115,10 @@ EXPORT uint32_t get_stuff(){
     if(ufo_hit)r += 4;
     if(wave_past)r += 8;
 
+    ufo_hit = false;
+    ufo_dead = false;
+    wave_past = false;
+
     return r;
 }
 
